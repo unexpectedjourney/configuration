@@ -2,7 +2,7 @@
 -- 1. Bootstrap lazy.nvim --------------------------------------------
 -----------------------------------------------------------------------
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not vim.loop.fs_stat(lazypath) then
+if not vim.uv.fs_stat(lazypath) then
 	vim.fn.system({
 		"git",
 		"clone",
@@ -24,7 +24,7 @@ require("lazy").setup({
 	---------------------------------------------------------------------
 	{
 		"nvim-telescope/telescope.nvim",
-		tag = "0.1.8",
+		version = "*",
 		dependencies = {
 			"nvim-lua/plenary.nvim",
 			{
@@ -53,15 +53,6 @@ require("lazy").setup({
 	---------------------------------------------------------------------
 	-- colourscheme -----------------------------------------
 	---------------------------------------------------------------------
-	-- {
-	-- 	"catppuccin/nvim",
-	-- 	name = "catppuccin",
-	-- 	lazy = false,
-	-- 	priority = 1000,
-	-- 	config = function()
-	-- 		vim.cmd.colorscheme("catppuccin-mocha")
-	-- 	end,
-	-- },
     {
         "vague-theme/vague.nvim",
         lazy = false, -- make sure we load this during startup if it is your main colorscheme
@@ -80,45 +71,75 @@ require("lazy").setup({
 	---------------------------------------------------------------------
 	{
 		"nvim-treesitter/nvim-treesitter",
+		branch = "main",
+		lazy = false,
 		build = ":TSUpdate",
-		dependencies = { "nvim-treesitter/nvim-treesitter-textobjects" },
 		config = function()
-			require("nvim-treesitter.configs").setup({
-				ensure_installed = {
-					"bash",
-					"c",
-					"lua",
-					"vim",
-					"python",
-					"javascript",
-					"typescript",
-					"html",
-					"css",
-					"json",
-					"yaml",
-					"markdown",
-					"markdown_inline",
-				},
-				highlight = { enable = true },
-				textobjects = {
-					select = {
-						enable = true,
-						keymaps = {
-							["aa"] = "@parameter.outer",
-							["ia"] = "@parameter.inner",
-							["af"] = "@function.outer",
-							["if"] = "@function.inner",
-						},
-					},
-					move = {
-						enable = true,
-						goto_next_start = { ["]a"] = "@parameter.outer", ["]f"] = "@function.outer" },
-						goto_next_end = { ["]A"] = "@parameter.outer", ["]F"] = "@function.outer" },
-						goto_prev_start = { ["[a"] = "@parameter.outer", ["[f"] = "@function.outer" },
-						goto_prev_end = { ["[A"] = "@parameter.outer", ["[F"] = "@function.outer" },
-					},
-				},
+			local parsers = {
+				"bash",
+				"c",
+				"lua",
+				"vim",
+				"vimdoc",
+				"query",
+				"python",
+				"javascript",
+				"typescript",
+				"html",
+				"css",
+				"json",
+				"yaml",
+				"markdown",
+				"markdown_inline",
+			}
+			require("nvim-treesitter").install(parsers)
+
+			-- Highlighting: start treesitter for any filetype with an available parser
+			vim.api.nvim_create_autocmd("FileType", {
+				group = vim.api.nvim_create_augroup("ts_highlight", { clear = true }),
+				callback = function(args)
+					pcall(vim.treesitter.start, args.buf)
+				end,
 			})
+		end,
+	},
+	{
+		"nvim-treesitter/nvim-treesitter-textobjects",
+		branch = "main",
+		lazy = false,
+		dependencies = { "nvim-treesitter/nvim-treesitter" },
+		config = function()
+			require("nvim-treesitter-textobjects").setup({
+				select = { lookahead = true },
+				move = { set_jumps = true },
+			})
+
+			local select = require("nvim-treesitter-textobjects.select")
+			for keys, query in pairs({
+				aa = "@parameter.outer",
+				ia = "@parameter.inner",
+				af = "@function.outer",
+				["if"] = "@function.inner",
+			}) do
+				vim.keymap.set({ "x", "o" }, keys, function()
+					select.select_textobject(query, "textobjects")
+				end, { desc = "TS select " .. query })
+			end
+
+			local move = require("nvim-treesitter-textobjects.move")
+			local moves = {
+				goto_next_start = { ["]a"] = "@parameter.outer", ["]f"] = "@function.outer" },
+				goto_next_end = { ["]A"] = "@parameter.outer", ["]F"] = "@function.outer" },
+				goto_previous_start = { ["[a"] = "@parameter.outer", ["[f"] = "@function.outer" },
+				goto_previous_end = { ["[A"] = "@parameter.outer", ["[F"] = "@function.outer" },
+			}
+			for fn, maps in pairs(moves) do
+				for keys, query in pairs(maps) do
+					vim.keymap.set({ "n", "x", "o" }, keys, function()
+						move[fn](query, "textobjects")
+					end, { desc = "TS " .. fn .. " " .. query })
+				end
+			end
 		end,
 	},
 
@@ -127,36 +148,49 @@ require("lazy").setup({
 	---------------------------------------------------------------------
 	-- Mason + LSP ------------------------------------------------------
 	---------------------------------------------------------------------
-	{ "williamboman/mason.nvim", build = ":MasonUpdate", config = true },
+	{ "mason-org/mason.nvim", build = ":MasonUpdate", config = true },
 
 	{
-		"williamboman/mason-lspconfig.nvim",
+		"mason-org/mason-lspconfig.nvim",
 		version = "^2",
-		dependencies = { "neovim/nvim-lspconfig", "hrsh7th/cmp-nvim-lsp" },
+		dependencies = { "mason-org/mason.nvim", "neovim/nvim-lspconfig", "hrsh7th/cmp-nvim-lsp" },
 		config = function()
-			-- 1. capabilities ----------------------------------------------------
-			local capabilities = vim.tbl_deep_extend(
-				"force",
-				vim.lsp.protocol.make_client_capabilities(),
-				require("cmp_nvim_lsp").default_capabilities()
-			)
+			-- 1. capabilities (applied to every server) -----------------------
+			vim.lsp.config("*", {
+				capabilities = require("cmp_nvim_lsp").default_capabilities(),
+			})
 
-			-- 2. on_attach -------------------------------------------------------
-			local function on_attach(client, bufnr) -- <-- keep client!
-				local map, opts = vim.keymap.set, { buffer = bufnr, silent = true }
+			-- 2. keymaps on attach ----------------------------------------------
+			vim.api.nvim_create_autocmd("LspAttach", {
+				group = vim.api.nvim_create_augroup("user_lsp_attach", { clear = true }),
+				callback = function(args)
+					local map, opts = vim.keymap.set, { buffer = args.buf, silent = true }
 
-				map("n", "<space>,", vim.diagnostic.goto_prev, opts)
-				map("n", "<space>;", vim.diagnostic.goto_next, opts)
-				map("n", "<space>a", vim.lsp.buf.code_action, opts)
-				map("n", "<space>d", vim.lsp.buf.definition, opts)
-				map("n", "<space>h", vim.lsp.buf.hover, opts)
-				map("n", "<space>m", vim.lsp.buf.rename, opts)
-				map("n", "<space>r", vim.lsp.buf.references, opts)
-				map("n", "<space>s", vim.lsp.buf.document_symbol, opts)
-				map("n", "<space>f", vim.lsp.buf.format, opts)
-			end
+					map("n", "<space>,", function()
+						vim.diagnostic.jump({ count = -1, float = true })
+					end, opts)
+					map("n", "<space>;", function()
+						vim.diagnostic.jump({ count = 1, float = true })
+					end, opts)
+					map("n", "<space>a", vim.lsp.buf.code_action, opts)
+					map("n", "<space>d", vim.lsp.buf.definition, opts)
+					map("n", "<space>h", vim.lsp.buf.hover, opts)
+					map("n", "<space>m", vim.lsp.buf.rename, opts)
+					map("n", "<space>r", vim.lsp.buf.references, opts)
+					map("n", "<space>s", vim.lsp.buf.document_symbol, opts)
+					-- ruff LSP (auto-enabled, replaces none-ls ruff) is for diagnostics
+					-- only; python formatting stays with black/isort via none-ls
+					map("n", "<space>f", function()
+						vim.lsp.buf.format({
+							filter = function(c)
+								return c.name ~= "ruff"
+							end,
+						})
+					end, opts)
+				end,
+			})
 
-			-- 3. servers ---------------------------------------------------------
+			-- 3. servers (merged with nvim-lspconfig's lsp/*.lua defaults) ------
 			local servers = {
 				lua_ls = {
 					settings = {
@@ -169,18 +203,16 @@ require("lazy").setup({
 				clangd = {},
 				pylsp = {},
 			}
-
-			require("mason-lspconfig").setup({
-				ensure_installed = vim.tbl_keys(servers),
-				automatic_enable = true,
-			})
-
-			local lspconfig = require("lspconfig")
 			for name, opts in pairs(servers) do
-				opts.capabilities = capabilities
-				opts.on_attach = on_attach
-				lspconfig[name].setup(opts)
+				vim.lsp.config(name, opts)
 			end
+
+			-- installs servers and calls vim.lsp.enable() for installed ones
+			require("mason-lspconfig").setup({
+				ensure_installed = { "lua_ls", "clangd", "pylsp" },
+				-- stylua formats via none-ls; don't also run it as an LSP
+				automatic_enable = { exclude = { "stylua" } },
+			})
 
 			-- 4. diagnostics look ----------------------------------------------
 			vim.diagnostic.config({
@@ -266,7 +298,6 @@ require("lazy").setup({
 				sources = {
 					nls.builtins.formatting.stylua,
 					nls.builtins.formatting.black,
-					nls.builtins.diagnostics.ruff,
 					nls.builtins.formatting.isort,
 					nls.builtins.formatting.clang_format,
 				},
@@ -276,7 +307,7 @@ require("lazy").setup({
 	{
 		"jay-babu/mason-null-ls.nvim",
 		event = "VeryLazy",
-		dependencies = { "williamboman/mason.nvim", "nvimtools/none-ls.nvim" },
+		dependencies = { "mason-org/mason.nvim", "nvimtools/none-ls.nvim" },
 		opts = {
 			automatic_installation = true,
 			ensure_installed = { "stylua", "black", "ruff", "isort", "clang-format" },
@@ -305,32 +336,6 @@ require("lazy").setup({
 			require("hardline").setup({})
 		end,
 	},
-
-	---------------------------------------------------------------------
-	-- Clipboard (OSC52) ------------------------------------------------
-	---------------------------------------------------------------------
-	{
-		"ojroques/nvim-osc52",
-		config = function()
-			require("osc52").setup({ trim = true })
-
-			local function copy(lines, _)
-				require("osc52").copy(table.concat(lines, "\n"))
-			end
-
-			local function paste()
-				return { vim.fn.split(vim.fn.getreg(""), "\n"), vim.fn.getregtype("") }
-			end
-
-			vim.g.clipboard = {
-				name = "osc52",
-				copy = { ["+"] = copy, ["*"] = copy },
-				paste = { ["+"] = paste, ["*"] = paste },
-			}
-
-			vim.keymap.set("n", "<leader>c", '"+y')
-			vim.keymap.set("n", "<leader>cc", '"+yy')
-			vim.keymap.set("v", "<leader>c", require("osc52").copy_visual)
-		end,
-	},
+}, {
+	rocks = { enabled = false },
 })

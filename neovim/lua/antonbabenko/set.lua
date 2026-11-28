@@ -35,3 +35,18 @@ for _, mode in ipairs({ 'n', 'v', 'x' }) do
     end
 end
 
+
+-- Clipboard: built-in OSC52 (copy works over SSH/tmux); paste from the
+-- unnamed register to avoid terminals that block OSC52 reads.
+local osc52 = require('vim.ui.clipboard.osc52')
+local function paste()
+    return { vim.fn.split(vim.fn.getreg(''), '\n'), vim.fn.getregtype('') }
+end
+vim.g.clipboard = {
+    name = 'osc52',
+    copy = { ['+'] = osc52.copy('+'), ['*'] = osc52.copy('*') },
+    paste = { ['+'] = paste, ['*'] = paste },
+}
+vim.keymap.set('n', '<leader>c', '"+y')
+vim.keymap.set('n', '<leader>cc', '"+yy')
+vim.keymap.set('v', '<leader>c', '"+y')
