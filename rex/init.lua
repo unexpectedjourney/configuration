@@ -15,6 +15,9 @@ rex.bind("ctrl+a>l", "pane.focus", { direction = "right" })
 
 -- Tabs (tmux's prefix+c: new window)
 rex.bind("ctrl+a>c", "client.tab.new")
+for i = 1, 9 do -- tmux's prefix+1..9 (base-index 1)
+  rex.bind("ctrl+a>" .. i, "client.tab.goto", { index = i })
+end
 
 -- Splits (~/.tmux.conf:16-17)
 rex.bind("ctrl+a>shift+\\", "pane.split", { direction = "right" })
