@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "clickup": {
+      "url": "https://mcp.clickup.com/mcp",
+      "description": "Official ClickUp MCP server (OAuth; sign in with `pi mcp login clickup`)"
+    }
+  }
+}

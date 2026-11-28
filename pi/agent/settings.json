@@ -1,0 +1,19 @@
+{
+  "lastChangelogVersion": "1.6.1",
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-opus-5-5",
+  "packages": [
+    "npm:pi-subagents@0.90.0",
+    "npm:pi-web-access@0.48.0",
+    "npm:@plannotator/pi-extension@0.29.6",
+    "npm:pi-lens@4.5.3",
+    "npm:@juicesharp/rpiv-ask-user-question@2.16.0",
+    "npm:@juicesharp/rpiv-todo@2.16.0",
+    "npm:@aliou/pi-guardrails@0.24.0",
+    "npm:@nicknisi/pi-handoff@0.2.0",
+    "npm:pi-cache-compact@0.2.1"
+  ],
+  "compaction": {
+    "keepRecentTokens": 40000
+  }
+}

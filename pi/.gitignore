@@ -1,0 +1,17 @@
+# Pi writes logins, MCP tokens, sessions and per-machine state into agent/.
+# Allowlist: ignore everything in agent/ except the shared config below.
+agent/*
+!agent/settings.json
+!agent/mcp.json
+!agent/AGENTS.md
+!agent/prompts/
+!agent/skills/
+!agent/extensions/
+!agent/npm/
+agent/npm/*
+!agent/npm/package.json
+
+# Never commit dependencies or local noise, wherever they appear.
+node_modules/
+*.log
+.DS_Store
